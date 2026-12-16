@@ -1,0 +1,104 @@
+# Local development stack (docs/16).
+#
+#   npm run deps:up      → Postgres+PostGIS, Redis, S3 (RustFS, + buckets), Mailpit; run the API natively with `npm run start:dev`
+#   npm run stack:up     → the same plus the API in a container (profile "app"), migrated and seeded
+#
+# Ports: Postgres 5432 · Redis 6379 · S3 (RustFS) API 9000 / console 9001 · Mailpit UI 8025 (SMTP 1025) · API 3000
+# Data lives in named volumes; `npm run deps:reset` wipes them.
+name: bk-events
+
+x-healthy: &healthy
+  interval: 5s
+  timeout: 3s
+  retries: 20
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: bk
+      POSTGRES_PASSWORD: bk
+      POSTGRES_DB: bk_events
+    ports: ['${PG_HOST_PORT:-5432}:5432'] # set PG_HOST_PORT in .env if 5432 is taken (e.g. a local PostgreSQL service)
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U bk -d bk_events']
+      <<: *healthy
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    ports: ['6379:6379']
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      <<: *healthy
+
+  # Local S3: RustFS. MinIO's images were removed from Docker Hub (Sept 2026) and the project is archived.
+  # Same ports and credentials as before, so the S3_* settings in .env are unchanged.
+  s3:
+    image: rustfs/rustfs:1.0.1
+    environment:
+      RUSTFS_ACCESS_KEY: bkminio
+      RUSTFS_SECRET_KEY: bkminio123
+      RUSTFS_CONSOLE_ENABLE: 'true'
+    ports: ['9000:9000', '9001:9001']
+    volumes: [s3data:/data]
+
+  # One-shot: waits for S3, creates the buckets, makes bk-public anonymously readable (CDN origin). Safe to re-run.
+  s3-init:
+    image: amazon/aws-cli:2.17.0
+    depends_on: [s3]
+    environment:
+      AWS_ACCESS_KEY_ID: bkminio
+      AWS_SECRET_ACCESS_KEY: bkminio123
+      AWS_DEFAULT_REGION: ap-south-1
+    entrypoint: ['/bin/sh', '/init/s3-init.sh']
+    volumes: ['./docker/s3-init.sh:/init/s3-init.sh:ro']
+    restart: 'no'
+
+  # Catches outgoing email if EMAIL_PROVIDER is pointed at SMTP later; the default console provider just logs.
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports: ['8025:8025', '1025:1025']
+
+  # ── Optional: the API in Docker too (`npm run stack:up`) ──
+  migrate:
+    profiles: [app]
+    build: { context: ., target: build }
+    environment:
+      DATABASE_URL: postgresql://bk:bk@postgres:5432/bk_events
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+    command: ['sh', '-c', 'npx prisma migrate deploy && npm run db:seed']
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: 'no'
+
+  api:
+    profiles: [app]
+    build: { context: ., target: runtime }
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DATABASE_URL: postgresql://bk:bk@postgres:5432/bk_events
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGINS: http://localhost:3001
+      S3_ENDPOINT: http://s3:9000
+      # What browsers/devices use to reach S3 (presigned URLs, public images). Emulator: http://10.0.2.2:9000
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:9000}
+      CDN_BASE_URL: ${CDN_BASE_URL:-http://localhost:9000/bk-public}
+      COOKIE_SECURE: 'false'
+    ports: ['3000:3000']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      s3-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      <<: *healthy
+
+volumes:
+  pgdata:
+  redisdata:
+  s3data:

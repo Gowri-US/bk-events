@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+/* Dark mode follows the `.dark` class on <html> (set by the theme toggle; falls back to the OS setting). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #f6f4f7;
+  --foreground: #1c1917;
+  /* Chart series: validated categorical slots 1-2 (dataviz palette), stepped per mode */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --chart-grid: #e7e5e4;
+  --chart-text: #78716c;
+}
+
+/*
+ * Brand palette. Pages use Tailwind's `indigo-*` utilities for the accent colour, so remapping the
+ * indigo scale here re-skins the whole console to BK Events maroon in one place.
+ */
+@theme {
+  --color-indigo-50: #fbf3f6;
+  --color-indigo-100: #f6e4eb;
+  --color-indigo-200: #edc8d6;
+  --color-indigo-300: #e2a6bd;
+  --color-indigo-400: #d27c9c;
+  --color-indigo-500: #b44d76;
+  --color-indigo-600: #95305b;
+  --color-indigo-700: #7a1f3d;
+  --color-indigo-800: #621a33;
+  --color-indigo-900: #4c162a;
+  --color-indigo-950: #2c0915;
+  --color-gold-400: #dcb94a;
+  --color-gold-500: #c9a227;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+.dark {
+  --background: #0c0a0b;
+  --foreground: #f4f4f5;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --chart-grid: #27272a;
+  --chart-text: #a1a1aa;
+  color-scheme: dark;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+/* Sidebar nav scrolls only on very short screens, without a visible scrollbar. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-toast-in {
+  animation: toast-in 180ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-toast-in {
+    animation: none;
+  }
+}

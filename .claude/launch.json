@@ -1,0 +1,28 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "admin",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "bk_events_admin",
+        "run",
+        "dev"
+      ],
+      "port": 3001
+    },
+    {
+      "name": "vendor-web",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--yes", "serve@14.2.4", "-s", "bk_events_vendor_app/build/web", "-l", "5001"],
+      "port": 5001
+    },
+    {
+      "name": "customer-web",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--yes", "serve@14.2.4", "-s", "bk_events_app/build/web", "-l", "5002"],
+      "port": 5002
+    }
+  ]
+}
